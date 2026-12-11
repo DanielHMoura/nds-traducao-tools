@@ -5,6 +5,13 @@ Uso:
   python nds_tool.py extract jogo.nds pasta_saida
   python nds_tool.py rebuild jogo.nds pasta_saida novo.nds
   python nds_tool.py strings arquivo_ou_pasta [--min 4] [--enc shift_jis|latin-1|utf-16le]
+  python nds_tool.py scan       pasta                 (identifica NARC/BMG/LZ em cada arquivo)
+  python nds_tool.py lz-d       entrada saida         (descomprime LZ10/LZ11)
+  python nds_tool.py lz-c       entrada saida [11]    (comprime; padrão LZ10)
+  python nds_tool.py narc-x     arquivo.narc pasta
+  python nds_tool.py narc-p     pasta novo.narc
+  python nds_tool.py bmg-export arquivo.bmg textos.json
+  python nds_tool.py bmg-import arquivo.bmg textos.json novo.bmg
 
 O "rebuild" usa a ROM original como base e substitui cada arquivo pelo da
 pasta (mesmo que tenha mudado de tamanho), reescrevendo a FAT.
@@ -13,6 +20,9 @@ import os
 import struct
 import sys
 import json
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nds_formats as F  # noqa: E402
 
 
 def crc16(data, crc=0xFFFF):
@@ -153,6 +163,27 @@ def main():
         NDS(a[1]).extract(a[2])
     elif cmd == 'rebuild':
         NDS(a[1]).rebuild(a[2], a[3])
+    elif cmd == 'scan':
+        for d, _, fs in os.walk(a[1]):
+            for f in fs:
+                p = os.path.join(d, f)
+                kind = F.identify(open(p, 'rb').read())
+                if kind:
+                    print(f'{kind:14s} {p}')
+    elif cmd == 'lz-d':
+        open(a[2], 'wb').write(F.lz_decompress(open(a[1], 'rb').read()))
+    elif cmd == 'lz-c':
+        kind = 0x11 if len(a) > 3 and a[3] == '11' else 0x10
+        open(a[2], 'wb').write(F.lz_compress(open(a[1], 'rb').read(), kind))
+    elif cmd == 'narc-x':
+        print(F.narc_extract(a[1], a[2]), 'arquivos extraídos')
+    elif cmd == 'narc-p':
+        print(F.narc_pack(a[1], a[2]), 'arquivos empacotados')
+    elif cmd == 'bmg-export':
+        n, enc = F.bmg_export(a[1], a[2])
+        print(f'{n} textos ({enc}) -> {a[2]}; preencha o campo "traducao"')
+    elif cmd == 'bmg-import':
+        print(F.bmg_import(a[1], a[2], a[3]), 'textos inseridos')
     elif cmd == 'strings':
         min_len = int(a[a.index('--min') + 1]) if '--min' in a else 4
         enc = a[a.index('--enc') + 1] if '--enc' in a else 'latin-1'
